@@ -1,6 +1,15 @@
+
+import threading
+
+
 from selenium import webdriver
-from datetime import datetime
-from random import randint
+#from datetime import datetime
+#from random import randint
+from pynput import mouse
+from pathlib import Path
+import  time
+
+
 import csv
 
 times = {
@@ -8,12 +17,16 @@ times = {
     "sainsburys": []
 }
 
-def currateCSV():
-    with open(f"{randint(1000,9999)}.csv", 'a') as csvfile:
+def save_result(path, pid, sequence, website, task, seconds, clicks):
+    new_file = not path.exists()
+
+    with path.open("a", newline="", encoding="utf-8") as csvfile:
         writer = csv.writer(csvfile)
-        writer.writerow(["Task Number", "asda", "sainsburys"])
-        for x in range(0,3):
-            writer.writerow([f"Task {x+1}", times["asda"][x], times["sainsburys"][x]])
+
+        if new_file:
+            writer.writerow(["Participant", "Sequence", "Website", "Task", "Time", "Clicks"])
+
+        writer.writerow([pid, sequence, website, task, seconds, clicks])
 
 def newPage(supermarket: str):
     if supermarket == "asda":
@@ -24,71 +37,145 @@ def newPage(supermarket: str):
         driver.get("https://www.sainsburys.co.uk/gol-ui/groceries")
     return driver
 
-def asda():
+def run_tasks(supermarket, items, path, pid, sequence):
+
+    for x in range(len(items)):
+        print(f"\n{supermarket} - Task {x + 1}")
+        input("Waiting for confirmation. Press Enter: ")
+        driver = newPage(supermarket)
+        clicks = 0
+        active = False
+        lock = threading.Lock()
+
+        def on_click(px, py, button, pressed):
+            nonlocal clicks
+
+            if pressed and button == mouse.Button.left:
+                with lock:
+                    if active:
+                        clicks += 1
+
+        try:
+            with mouse.Listener(on_click=on_click):
+
+                with lock:
+                    start = time.monotonic()
+                    active = True
+
+                print("START")
+
+                while True:
+
+                    current_url = driver.current_url
+
+                    if x == 1:
+                        completed = current_url in items[x]
+
+                    elif supermarket == "asda":
+                        completed = current_url == items[x]
+
+                    else:
+                        completed = items[x] in current_url
+
+                    if completed:
+
+                        with lock:
+                            elapsed = round(
+                                time.monotonic() - start, 2
+                            )
+                            active = False
+                            final_clicks = clicks
+
+                        website = (
+                            "ASDA" if supermarket == "asda"
+                            else "Sainsbury's"
+                        )
+
+                        save_result(
+                            path,
+                            pid,
+                            sequence,
+                            website,
+                            f"T{x + 1}",
+                            elapsed,
+                            final_clicks
+                        )
+
+                        print(f"STOP: {elapsed} seconds")
+                        print(f"Total clicks: {final_clicks}")
+                        print("Result saved.")
+
+                        break
+
+                    time.sleep(0.1)
+
+        finally:
+            driver.quit()
+
+def asda(path, pid, sequence):
     asdaItems = [
         "https://www.asda.com/groceries/product/sharing-chocolate-bars/cadbury-dairy-milk-chocolate-bar-180-g/7272395",
         ["https://www.asda.com/groceries/product/frozen-thin-crust-pizza/just-essentials-by-asda-just-essentials-pepperoni-pizza-314g/6528609", "https://www.asda.com/groceries/product/frozen-thin-crust-pizza/just-essentials-by-asda-just-essentials-cheese-tomato-pizza-314g/6528607"],
         "https://www.asda.com/groceries/chilled-food/cheese/cheddar-regional-cheese",
     ]
-    for x in range(len(asdaItems)):
-        input("Waiting for confirmation")
-        driver = newPage("asda")
-
-        print("START")
-
-        startTime = datetime.now()
-        if x == 1:
-            while True:
-                if driver.current_url in asdaItems[1]:
-                    endTime = datetime.now()
-                    times["asda"].append({endTime - startTime})
-                    driver.close()
-                    break
-        else:
-            while True:
-                if driver.current_url == asdaItems[x]:
-                    endTime = datetime.now()
-                    times["asda"].append({endTime - startTime})
-                    driver.close()
-                    break
+    run_tasks("asda", asdaItems, path, pid,sequence)
 
 
 
 
-
-def sainsburys():
+def sainsburys(path, pid, sequence):
     sainsburysItems = [
         "https://www.sainsburys.co.uk/groceries/product/cadbury-dairy-milk-180g-classic-chocolate-bar",
         ["https://www.sainsburys.co.uk/groceries/product/stamford-street-co-306g-cheese-tomato-pizza", "https://www.sainsburys.co.uk/groceries/product/stamford-street-co-305g-pepperoni-pizza"],
         "https://www.sainsburys.co.uk/groceries/browse/chilled-food/cheese/cheddar/"
     ]
-    for x in range(len(sainsburysItems)):
-        input("Waiting for confirmation")
-        driver = newPage("sainsburys")
-
-        startTime = datetime.now()
-        if x == 1:
-            while True:
-                if driver.current_url in sainsburysItems[1]:
-                    endTime = datetime.now()
-                    times["sainsburys"].append({endTime - startTime})
-                    driver.close()
-                    break
-
-        else:
-            while True:
-                if sainsburysItems[x] in driver.current_url:
-                    endTime = datetime.now()
-                    times["sainsburys"].append({endTime - startTime})
-                    driver.close()
-                    break
+    run_tasks("sainsburys", sainsburysItems, path, pid, sequence)
 
 if __name__ == "__main__":
-    startingNumber = int(input("Enter starting number 1 or 2:\n>>> "))
-    if startingNumber == 1:
-        asda()
-        sainsburys()
+
+    pid = input("Enter Participant ID (P01-P05): ").strip().upper()
+
+    if pid not in ["P01", "P02", "P03", "P04", "P05"]:
+        raise SystemExit("Invalid participant ID.")
+
+    startingNumber = input(
+        "Enter 1 for AB or 2 for BA: "
+    ).strip()
+
+    if startingNumber not in ["1", "2"]:
+        raise SystemExit("Invalid sequence.")
+
+    sequence = "AB" if startingNumber == "1" else "BA"
+
+    folder = Path("results") / "pilot"
+    folder.mkdir(parents=True, exist_ok=True)
+
+    path = folder / f"{pid}.csv"
+
+    if path.exists():
+        raise SystemExit(
+            "Participant file already exists. Archive it before retesting."
+        )
+
+    if sequence == "AB":
+
+        asda(path, pid, sequence)
+
+        input("Complete ASDA SUS, then press Enter.")
+
+        sainsburys(path, pid, sequence)
+
+        input("Complete Sainsbury's SUS, then press Enter.")
+
     else:
-        sainsburys()
-        asda()
-    currateCSV()
+
+        sainsburys(path, pid, sequence)
+
+        input("Complete Sainsbury's SUS, then press Enter.")
+
+        asda(path, pid, sequence)
+
+        input("Complete ASDA SUS, then press Enter.")
+
+    print("\nStudy completed.")
+    print(f"Results saved to: {path}")
