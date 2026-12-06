@@ -5,15 +5,8 @@ Code for the group
 2. Run WINDOWS-SETUP.bat
 3. Run WINDOWS-RUN.bat
 ## macOS / Linux / UNIX-based
-Coming soon (hopefully). In the meantime, you can follow the instructions below...
 1. Download files
-2. cd into directory
-3. Run `python3 -m venv ./.venv`
-4. Run `source ./.venv/bin/activate
-5. Run pip install selenium
-6. Run python3 main.py
-
-<br>To run without installing
-1. cd into directory
-2. Run `source ./.venv/bin/activate
-3. Run python3 main.py
+2. In terminal, `cd` into same directory as files
+3. Run `sudo chmod +x ./UNIX-SETUP.sh`
+4. Run `./UNIX-SETUP.sh`. It may also prompt you to run `apt install python3.12-venv`. Do so and then run `./UNIX-SETUP.sh` again.
+5. Run `python3 main.py`
